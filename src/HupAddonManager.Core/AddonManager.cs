@@ -290,6 +290,10 @@ public sealed class AddonManager
         if (!string.IsNullOrWhiteSpace(Settings.WagoApiKey) && toc.Field("X-Wago-ID") is { } wago) return ("wago", wago);
         if (toc.Field("X-Tukui-ProjectID") is { } tk) { if (tk == "-1") return ("tukui", "tukui"); if (tk == "-2") return ("tukui", "elvui"); }
         foreach (var u in urlFields) if (FromUrl(u, "curseforge", "wowinterface", "gitlab", "tukui", "wowup") is { } other) return other;
+
+        // Split database/companion folders (e.g. Questie's QuestieDB) carry no source in their TOC,
+        // so they would stay orphaned and never update. Link them to their own upstream repo.
+        if (KnownSources.TryGet(toc.FolderName, out var known)) return known;
         return null;
     }
 
