@@ -115,6 +115,7 @@ public partial class App : Application
         if (hasWow)
         {
             await AutoUpdater.RunAsync(background ? "boot" : "start-up", waitForNetwork: background);
+            if (!(background && Manager.Settings.ExitAfterBootUpdate)) _ = ViewModel.FindSuggestionsAsync();
             if (background && Manager.Settings.ExitAfterBootUpdate && !window.IsVisible)
             {
                 Log.Info("Boot update done; exiting as configured");

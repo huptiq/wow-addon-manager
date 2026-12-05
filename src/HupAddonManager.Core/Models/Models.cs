@@ -55,6 +55,7 @@ public sealed class FlavorData
 {
     public List<TrackedAddon> Addons { get; set; } = new();
     public List<string> NoAutoLink { get; set; } = new();
+    public List<string> DismissedSuggestions { get; set; } = new();
 }
 
 public sealed class AddonDatabase

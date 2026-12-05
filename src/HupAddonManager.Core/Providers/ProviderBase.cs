@@ -139,6 +139,10 @@ public static partial class Text
     private static partial Regex AnyTag();
     [GeneratedRegex("\n{3,}")]
     private static partial Regex ManyNewlines();
+    [GeneratedRegex(@"\[img\].*?\[/img\]", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex BbImage();
+    [GeneratedRegex(@"\[/?[a-zA-Z*]+(=[^\]]*)?\]")]
+    private static partial Regex BbTag();
 
     public static string HtmlToText(string? html)
     {
@@ -147,6 +151,8 @@ public static partial class Text
         s = ListItem().Replace(s, "• ");
         s = LineBreakTags().Replace(s, "\n");
         s = AnyTag().Replace(s, "");
+        s = BbImage().Replace(s, "");
+        s = BbTag().Replace(s, "");
         s = WebUtility.HtmlDecode(s);
         s = ManyNewlines().Replace(s, "\n\n");
         return s.Trim();

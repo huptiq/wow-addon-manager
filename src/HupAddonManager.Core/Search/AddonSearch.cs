@@ -21,6 +21,7 @@ public sealed class SearchResult
     public string Link { get; init; } = "";
     public bool? ForFlavor { get; init; }
     public string? RepoKey { get; init; }
+    public List<string> Folders { get; init; } = new();
     public double Score { get; set; }
 }
 
@@ -285,6 +286,7 @@ public sealed class WoWInterfaceSearch : ISearchSource
                 Updated = date is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null,
                 Link = f.Str("UIFileInfoURL") ?? $"https://www.wowinterface.com/downloads/info{id}",
                 ForFlavor = AddonSearch.MentionsFlavor(ctx.Flavor, name, dirs) ? true : null,
+                Folders = f.Arr("UIDir").Select(d => d.GetString() ?? "").Where(d => d.Length > 0).ToList(),
             });
         }
         return list.OrderByDescending(r => AddonSearch.Score(r, query.Text)).Take(60).ToList();

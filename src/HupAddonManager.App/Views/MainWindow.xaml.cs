@@ -96,7 +96,15 @@ public partial class MainWindow : Window
         }
         else
         {
-            m.Items.Add(Item("Link to a download page...", VM.LinkRowCommand, row));
+            if (row.HasSuggestion && row.Entry.Suggestion is { } sug)
+            {
+                m.Items.Add(Item($"Review suggested source ({sug.SourceName})...", VM.LinkRowCommand, row));
+                m.Items.Add(Item("Dismiss suggestion", VM.DismissSuggestionCommand, row));
+            }
+            else
+            {
+                m.Items.Add(Item("Link to a download page...", VM.LinkRowCommand, row));
+            }
             m.Items.Add(Item("Open folder", VM.OpenFolderCommand, row));
             m.Items.Add(new Separator());
             m.Items.Add(Item("Uninstall...", VM.UninstallCommand, row));

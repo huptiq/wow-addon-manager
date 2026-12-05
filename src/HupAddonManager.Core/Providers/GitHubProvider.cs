@@ -30,12 +30,6 @@ public static class AssetPicker
     public static int Score(string fileName, WowFlavor flavor, out bool flavorMatched) =>
         Score(fileName, flavor, null, out flavorMatched, out _);
 
-    /// <summary>
-    /// Scores a release asset for the chosen flavor. When <paramref name="repoName"/> is given,
-    /// an asset whose name (minus version/flavor words) is exactly the repo name is the main addon
-    /// and scores highest; one that is the repo name plus an extra word (e.g. "Polestar_Recorder")
-    /// is a companion artifact and is marked via <paramref name="looksCompanion"/>.
-    /// </summary>
     public static int Score(string fileName, WowFlavor flavor, string? repoName, out bool flavorMatched, out bool looksCompanion)
     {
         flavorMatched = false;
@@ -207,8 +201,6 @@ public sealed class GitHubProvider : IAddonProvider
 
         if (chosen is { } a2)
         {
-            // This release only ships a companion artifact (e.g. "Polestar_Recorder"), not the
-            // addon itself. Skip it so an older release with the real addon zip is used instead.
             if (companion && !flavorMatched) return null;
             release.ReleaseId = a2.Str("id") ?? tag;
             release.DownloadUrl = a2.Str("browser_download_url") ?? "";
@@ -218,9 +210,6 @@ public sealed class GitHubProvider : IAddonProvider
             return release;
         }
 
-        // The release has binary assets but no addon zip (e.g. desktop app installers). It is not
-        // a WoW addon release, so skip it. Only fall back to the source archive when a release
-        // ships nothing at all, which is how some addons publish source-only tags.
         if (assets.Count > 0) return null;
         var zipball = rel.Str("zipball_url");
         if (string.IsNullOrEmpty(zipball)) return null;

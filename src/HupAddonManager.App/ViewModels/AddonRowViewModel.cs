@@ -13,6 +13,8 @@ public sealed class AddonRowViewModel
         Entry = entry;
         SourceName = sourceName;
         var t = entry.Tracked;
+        var suggestion = entry.Status == UpdateStatus.Unlinked ? entry.Suggestion : null;
+        HasSuggestion = suggestion != null;
 
         Name = entry.Name;
         FoldersText = string.Join(", ", entry.FolderNames);
@@ -33,6 +35,7 @@ public sealed class AddonRowViewModel
             UpdateStatus.NotChecked => ("Not checked yet", "Muted", RowAction.None),
             UpdateStatus.Unknown => ("Version unknown", "Blue", RowAction.Reinstall),
             UpdateStatus.Error => ("Error", "Red", RowAction.Retry),
+            UpdateStatus.Unlinked when suggestion != null => ($"Found on {suggestion.SourceName}", "Blue", RowAction.Link),
             UpdateStatus.Unlinked => ("No source linked", "Muted", RowAction.Link),
             UpdateStatus.Missing => ("Folder missing", "Red", RowAction.Reinstall),
             _ => ("", "Muted", RowAction.None),
@@ -42,6 +45,8 @@ public sealed class AddonRowViewModel
         {
             UpdateStatus.Error => t?.LastError ?? "Unknown error",
             UpdateStatus.Unknown => "The installed version can't be compared with the latest one. Reinstall once so the manager knows exactly what is installed.",
+            UpdateStatus.Unlinked when suggestion != null =>
+                $"Found a matching source: {suggestion.Name} on {suggestion.SourceName}. Click \"Review...\" to check it before linking. Nothing is installed until you confirm.",
             UpdateStatus.Unlinked => "The manager doesn't know where this addon comes from. Click \"Link...\" and paste its download page.",
             UpdateStatus.Missing => "The addon's folder was deleted from AddOns. Reinstall it or unlink it.",
             UpdateStatus.UpdateAvailable when IsPinned => "This addon is pinned and won't be updated. Unpin it from the ⋯ menu.",
@@ -51,7 +56,7 @@ public sealed class AddonRowViewModel
         ActionText = Action switch
         {
             RowAction.Update => "Update",
-            RowAction.Link => "Link...",
+            RowAction.Link => HasSuggestion ? "Review..." : "Link...",
             RowAction.Reinstall => "Reinstall",
             RowAction.Retry => "Retry",
             _ => "",
@@ -78,6 +83,7 @@ public sealed class AddonRowViewModel
     public AddonEntry Entry { get; }
     public TrackedAddon? Tracked => Entry.Tracked;
     public bool IsTracked => Entry.Tracked != null;
+    public bool HasSuggestion { get; }
     public string Key => Entry.Key;
 
     public string Name { get; }

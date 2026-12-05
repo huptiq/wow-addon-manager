@@ -175,6 +175,14 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!HasWow || Manager.IsBusy) return;
         await RunAsync("Update check", () => Manager.CheckAllAsync());
+        await FindSuggestionsAsync();
+    }
+
+    public async Task FindSuggestionsAsync()
+    {
+        if (!HasWow) return;
+        try { await Manager.FindSourceSuggestionsAsync(); }
+        catch (Exception ex) { Log.Warn("Looking for missing sources failed: " + ex.Message); }
     }
 
     [RelayCommand]
@@ -323,7 +331,17 @@ public sealed partial class MainViewModel : ObservableObject
     private void LinkRow(AddonRowViewModel? row)
     {
         if (row == null || !EnsureNotBusy()) return;
-        Dialogs.ShowDialog(new AddAddonWindow(Manager, row.Entry, row.Tracked?.SourceUrl));
+        var suggestion = row.HasSuggestion ? row.Entry.Suggestion : null;
+        Dialogs.ShowDialog(suggestion != null
+            ? new AddAddonWindow(Manager, row.Entry, suggestion.Link, autoLookup: true)
+            : new AddAddonWindow(Manager, row.Entry, row.Tracked?.SourceUrl));
+    }
+
+    [RelayCommand]
+    private void DismissSuggestion(AddonRowViewModel? row)
+    {
+        if (row?.HasSuggestion != true) return;
+        Manager.DismissSuggestion(row.Entry);
     }
 
     [RelayCommand]

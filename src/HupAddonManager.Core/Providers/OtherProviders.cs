@@ -44,7 +44,8 @@ public sealed partial class WoWInterfaceProvider : IAddonProvider
             Name = item.Str("UIName") ?? projectId,
             WebsiteUrl = WebsiteFor(projectId),
             Author = item.Str("UIAuthorName"),
-            Summary = Text.HtmlToText(item.Str("UIDescription"))?.Split('\n').FirstOrDefault(),
+            Summary = Text.HtmlToText(item.Str("UIDescription")).Split('\n', StringSplitOptions.TrimEntries)
+                .FirstOrDefault(l => l.Length > 25 && !l.StartsWith("http", StringComparison.OrdinalIgnoreCase)),
             Latest = new ReleaseInfo
             {
                 Version = version,

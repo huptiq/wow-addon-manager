@@ -20,6 +20,7 @@ public sealed class AddonEntry
     public bool? Compatible { get; init; }
     public string? Author { get; init; }
     public string? Notes { get; init; }
+    public Search.SourceSuggestion? Suggestion { get; init; }
     public string Key => Tracked?.Id ?? "folder:" + (Folders.FirstOrDefault()?.FolderName ?? Name);
     public IEnumerable<string> FolderNames => Tracked?.Folders ?? Folders.Select(f => f.FolderName);
 }
@@ -36,6 +37,8 @@ public sealed class AddonManager
 {
     private readonly SemaphoreSlim _opLock = new(1, 1);
     private readonly object _dbGate = new();
+    private readonly Dictionary<string, Search.SourceSuggestion?> _suggestions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _suggestLock = new(1, 1);
 
     public AppSettings Settings { get; private set; }
     public AddonDatabase Db { get; }
@@ -185,12 +188,16 @@ public sealed class AddonManager
             {
                 var found = g.Select(f => tocs[f]).ToList();
                 var main = found[0];
+                Search.SourceSuggestion? suggestion = null;
+                if (!data.DismissedSuggestions.Contains(main.FolderName, StringComparer.OrdinalIgnoreCase))
+                    lock (_suggestions) _suggestions.TryGetValue(main.FolderName, out suggestion);
                 entries.Add(new AddonEntry
                 {
                     Folders = found,
                     Name = main.DisplayName,
                     InstalledVersion = main.Version,
                     Status = UpdateStatus.Unlinked,
+                    Suggestion = suggestion,
                     Compatible = IsCompatible(main, flavor),
                     Author = main.Author,
                     Notes = main.Notes,
@@ -291,8 +298,6 @@ public sealed class AddonManager
         if (toc.Field("X-Tukui-ProjectID") is { } tk) { if (tk == "-1") return ("tukui", "tukui"); if (tk == "-2") return ("tukui", "elvui"); }
         foreach (var u in urlFields) if (FromUrl(u, "curseforge", "wowinterface", "gitlab", "tukui", "wowup") is { } other) return other;
 
-        // Split database/companion folders (e.g. Questie's QuestieDB) carry no source in their TOC,
-        // so they would stay orphaned and never update. Link them to their own upstream repo.
         if (KnownSources.TryGet(toc.FolderName, out var known)) return known;
         return null;
     }
@@ -460,6 +465,56 @@ public sealed class AddonManager
     public Task<Search.SearchOutcome> SearchAsync(Search.SearchQuery query, CancellationToken ct = default) =>
         Search.SearchAsync(query, Ctx, ct);
 
+
+    public async Task FindSourceSuggestionsAsync(CancellationToken ct = default)
+    {
+        if (Flavor == null) return;
+        if (!await _suggestLock.WaitAsync(0, ct).ConfigureAwait(false)) return;
+        try
+        {
+            var dismissed = Data.DismissedSuggestions;
+            var todo = Entries
+                .Where(e => e.Status == UpdateStatus.Unlinked && e.Folders.Count > 0)
+                .Select(e => e.Folders[0])
+                .Where(t => !dismissed.Contains(t.FolderName, StringComparer.OrdinalIgnoreCase))
+                .Where(t => { lock (_suggestions) return !_suggestions.ContainsKey(t.FolderName); })
+                .ToList();
+            if (todo.Count == 0) return;
+
+            var found = 0;
+            foreach (var toc in todo)
+            {
+                Search.SourceSuggestion? pick = null;
+                try
+                {
+                    var outcome = await Search.SearchAsync(new Search.SearchQuery { Text = toc.FolderName }, Ctx, ct).ConfigureAwait(false);
+                    pick = HupAddonManager.Core.Search.SourceSuggester.Pick(toc.FolderName, toc.Title, outcome.Results, (p, id) => FindTracked(p, id) != null);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex) { Log.Warn($"Looking for a source for {toc.FolderName} failed: {ex.Message}"); }
+                lock (_suggestions) _suggestions[toc.FolderName] = pick;
+                if (pick != null)
+                {
+                    found++;
+                    Log.Info($"Suggested source for {toc.FolderName}: {pick.SourceName} {pick.ProjectId}");
+                }
+            }
+            if (found > 0) Scan();
+        }
+        finally { _suggestLock.Release(); }
+    }
+
+    public void DismissSuggestion(AddonEntry entry)
+    {
+        var folder = entry.Folders.FirstOrDefault()?.FolderName;
+        if (folder == null) return;
+        lock (_dbGate)
+        {
+            if (!Data.DismissedSuggestions.Contains(folder, StringComparer.OrdinalIgnoreCase)) Data.DismissedSuggestions.Add(folder);
+        }
+        SaveDb();
+        Scan();
+    }
 
     public TrackedAddon? FindTracked(string provider, string projectId) =>
         Data.Addons.FirstOrDefault(a => a.Provider == provider && a.ProjectId.Equals(projectId, StringComparison.OrdinalIgnoreCase));
